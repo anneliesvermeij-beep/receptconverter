@@ -26,6 +26,27 @@ Zet gewone recepten om naar het **Cookidoo TM7-formaat** voor de Thermomix TM7, 
    streamlit run app.py
    ```
 
+## Online publiceren (gratis, vanuit deze repo)
+
+> Let op: **GitHub Pages werkt niet** voor deze app — Pages serveert alleen statische bestanden, terwijl Streamlit een Python-server nodig heeft. Gebruik **Streamlit Community Cloud**; die deployt rechtstreeks vanuit je GitHub-repo en geeft je een openbare URL (ook op je telefoon).
+
+1. **Repo op GitHub zetten** (eenmalig): maak een nieuwe (lege) repo op github.com en koppel hem:
+   ```powershell
+   git remote add origin https://github.com/<jouw-gebruikersnaam>/cookidoo-converter.git
+   git push -u origin main
+   ```
+   Bij de eerste push opent een venster om in te loggen bij GitHub.
+2. Ga naar **https://share.streamlit.io** en log in met GitHub.
+3. **Create app** → kies je repo, branch `main`, hoofbestand `app.py`.
+4. Onder **Advanced settings → Secrets** plak je je sleutels (dit is de online versie van `.streamlit/secrets.toml`):
+   ```toml
+   ANTHROPIC_API_KEY = "sk-ant-..."
+   # optioneel:
+   # SUPABASE_URL = "https://xxxx.supabase.co"
+   # SUPABASE_KEY = "..."
+   ```
+5. Zet de **Python-versie op 3.13** (Streamlit Cloud ondersteunt 3.14 nog niet) en klik **Deploy**. Je krijgt een URL als `https://<naam>.streamlit.app`.
+
 ## Hoe het werkt
 
 - Kies bovenaan het **invoertype**: tekst, URL of foto.
