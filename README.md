@@ -41,6 +41,7 @@ Zet gewone recepten om naar het **Cookidoo TM7-formaat** voor de Thermomix TM7, 
 4. Onder **Advanced settings → Secrets** plak je je sleutels (dit is de online versie van `.streamlit/secrets.toml`):
    ```toml
    ANTHROPIC_API_KEY = "sk-ant-..."
+   APP_PASSWORD = "kies-een-wachtwoord"   # schermt de app af; weglaten = open
    # optioneel:
    # SUPABASE_URL = "https://xxxx.supabase.co"
    # SUPABASE_KEY = "..."

@@ -17,6 +17,7 @@ Opzet volgt dezelfde structuur als de Lead Finder-app:
 from __future__ import annotations
 
 import base64
+import hmac
 import io
 import json
 import os
@@ -140,6 +141,38 @@ def resolve_api_key() -> tuple[str, str]:
 def get_anthropic_client(api_key: str) -> anthropic.Anthropic:
     """Maak (en cache) de Anthropic-client. Gecached per sleutel."""
     return anthropic.Anthropic(api_key=api_key)
+
+
+def resolve_app_password() -> str:
+    """Het ingestelde app-wachtwoord (secrets of omgeving). Leeg = geen beveiliging."""
+    try:
+        pw = st.secrets.get("APP_PASSWORD")
+        if pw:
+            return pw
+    except Exception:
+        pass
+    return os.environ.get("APP_PASSWORD", "")
+
+
+def password_gate() -> bool:
+    """True als toegang is toegestaan. Geen wachtwoord ingesteld = open (lokaal testen)."""
+    expected = resolve_app_password()
+    if not expected:
+        return True
+    if st.session_state.get("auth_ok"):
+        return True
+
+    st.write("🔒 Deze app is met een wachtwoord beveiligd.")
+    with st.form("login_form"):
+        pw = st.text_input("Wachtwoord", type="password")
+        submitted = st.form_submit_button("Inloggen")
+    if submitted:
+        if hmac.compare_digest(pw, expected):
+            st.session_state["auth_ok"] = True
+            st.rerun()
+        else:
+            st.error("Onjuist wachtwoord. Probeer opnieuw.")
+    return False
 
 
 @st.cache_resource(show_spinner=False)
@@ -556,6 +589,10 @@ def render_library() -> None:
 def main() -> None:
     st.set_page_config(page_title="Cookidoo Converter", page_icon="🍲", layout="centered")
     inject_mobile_css()
+    st.title("🍲 Cookidoo Converter")
+
+    if not password_gate():
+        return
 
     api_key, key_source = resolve_api_key()
 
@@ -577,8 +614,6 @@ def main() -> None:
         st.caption("**Fase 3** actief: tekst/URL/foto omzetten én opslaan + doorzoekbare bibliotheek.")
 
     client = get_anthropic_client(api_key) if api_key else None
-
-    st.title("🍲 Cookidoo Converter")
 
     tab_new, tab_lib = st.tabs(["➕ Nieuw recept", "📚 Bibliotheek"])
     with tab_new:
