@@ -1,0 +1,15 @@
+.streamlit/secrets.toml
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# Lokale opslag-fallback (Fase 3)
+recipes_local.json
+
+# Lokale tooling
+.claude/
+
+# Screenshots (latere Fase 4)
+cookidoo_screenshots/

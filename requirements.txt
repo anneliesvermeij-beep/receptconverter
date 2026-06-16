@@ -1,0 +1,10 @@
+# Fase 1 + 2 + 3
+streamlit
+anthropic
+requests
+beautifulsoup4
+pillow
+supabase
+
+# Latere fase (nu nog niet nodig, ter info):
+# Fase 4 (automatisering): playwright
