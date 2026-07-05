@@ -86,6 +86,49 @@ For tm_models, list which Thermomix models the recipe suits — always include "
 category is a short word or phrase (e.g. jam, soep, taart, hoofdgerecht).
 If a field is unknown, use an empty string or an empty list."""
 
+# Nep-resultaat voor de testmodus (geen API-key nodig, geen echte Claude-aanroep).
+DEMO_RESULT = """# Tomatensoep met basilicum (testmodus)
+2 personen · 30 minuten totaal
+
+## Ingrediënten
+- 500 g tomaten (in stukken)
+- 1 ui (gesnipperd)
+- 2 teentjes knoflook
+- 20 g olijfolie
+- 500 g groentebouillon
+- 10 blaadjes basilicum
+
+## Bereiding
+1. Ui en knoflook fijnhakken **5 sec/speed 7**.
+2. Olijfolie toevoegen en aanfruiten **3 min/120°C/speed 1**.
+3. Tomaten, bouillon en basilicum toevoegen en pureren **40 sec/speed 8**.
+4. Laten sudderen **15 min/100°C/speed 2**.
+
+## Tips
+- Dit is een nep-testresultaat uit de testmodus — er is geen Claude-aanroep gedaan.
+- Zet de testmodus uit in de zijbalk zodra je een echte API-sleutel hebt.
+"""
+
+DEMO_METADATA = {
+    "recipe_name": "Tomatensoep met basilicum (testmodus)",
+    "category": "soep",
+    "tm_models": ["TM7", "TM6"],
+    "prep_time": "10 minuten",
+    "total_time": "30 minuten",
+    "servings": "2 personen",
+    "ingredients": [
+        {"name": "tomaten", "prep_note": "in stukken", "quantity": "500 g"},
+        {"name": "ui", "prep_note": "gesnipperd", "quantity": "1 stuk"},
+    ],
+    "steps": [
+        "Ui en knoflook fijnhakken.",
+        "Aanfruiten in olijfolie.",
+        "Tomaten, bouillon en basilicum toevoegen en pureren.",
+        "Laten sudderen.",
+    ],
+    "tips": ["Dit is een nep-testresultaat uit de testmodus."],
+}
+
 RECIPE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -288,6 +331,12 @@ def prepare_image(uploaded_file) -> tuple[str, str]:
 # Claude-aanroepen
 # --------------------------------------------------------------------------- #
 
+def demo_stream_conversion():
+    """Generator die het nep-testresultaat stuk voor stuk teruggeeft (testmodus, geen API-aanroep)."""
+    for line in DEMO_RESULT.splitlines(keepends=True):
+        yield line
+
+
 def stream_conversion(client: anthropic.Anthropic, model: str, user_content):
     """Generator die het omgezette recept stuk voor stuk teruggeeft (voor st.write_stream)."""
     with client.messages.stream(
@@ -348,9 +397,18 @@ def show_copy_box(result: str, key: str) -> None:
     )
 
 
-def run_and_show(client: anthropic.Anthropic, model: str, user_content, source: str) -> None:
+def run_and_show(client: anthropic.Anthropic, model: str, user_content, source: str, demo: bool = False) -> None:
     """Roep Claude aan (streamend), toon het resultaat en onthoud het voor latere reruns."""
     st.subheader("Resultaat")
+    if demo:
+        st.info("🧪 Testmodus: dit is een nep-resultaat, er is geen Claude-aanroep gedaan.")
+        with st.spinner("Nep-conversie wordt getoond..."):
+            result = st.write_stream(demo_stream_conversion())
+        st.session_state["last_result"] = result
+        st.session_state["last_source"] = source
+        st.session_state.pop("pending_save", None)
+        show_copy_box(result, key="current")
+        return
     try:
         with st.spinner("Recept wordt omgezet door Claude..."):
             result = st.write_stream(stream_conversion(client, model, user_content))
@@ -374,25 +432,28 @@ def run_and_show(client: anthropic.Anthropic, model: str, user_content, source: 
 # Tab: nieuw recept (converter + opslaan)
 # --------------------------------------------------------------------------- #
 
-def render_save_section(client, model: str) -> None:
+def render_save_section(client, model: str, demo: bool = False) -> None:
     """Sectie onder het resultaat om het recept op te slaan in de bibliotheek."""
     st.divider()
     st.markdown("### 💾 Opslaan in bibliotheek")
 
-    if client is None:
+    if client is None and not demo:
         st.info("Voeg een API-sleutel toe (zijbalk) om receptgegevens op te halen en op te slaan.")
         return
 
     if "pending_save" not in st.session_state:
         if st.button("📋 Gegevens ophalen voor opslag"):
-            try:
-                with st.spinner("Receptgegevens ophalen..."):
-                    st.session_state["pending_save"] = extract_metadata(
-                        client, model, st.session_state["last_result"]
-                    )
-            except Exception as exc:  # noqa: BLE001 — vriendelijke melding in de UI
-                st.error(f"Kon de gegevens niet ophalen: {exc}")
-                return
+            if demo:
+                st.session_state["pending_save"] = DEMO_METADATA
+            else:
+                try:
+                    with st.spinner("Receptgegevens ophalen..."):
+                        st.session_state["pending_save"] = extract_metadata(
+                            client, model, st.session_state["last_result"]
+                        )
+                except Exception as exc:  # noqa: BLE001 — vriendelijke melding in de UI
+                    st.error(f"Kon de gegevens niet ophalen: {exc}")
+                    return
             st.rerun()
         return
 
@@ -434,7 +495,7 @@ def render_save_section(client, model: str) -> None:
         st.rerun()
 
 
-def render_converter(client, model: str) -> None:
+def render_converter(client, model: str, demo: bool = False) -> None:
     input_type = st.radio("Invoertype", ["📝 Tekst", "🔗 URL", "📷 Foto"], horizontal=True)
 
     recipe_text, url, uploaded_file = "", "", None
@@ -457,18 +518,18 @@ def render_converter(client, model: str) -> None:
     convert_clicked = st.button("✨ Omzetten naar Cookidoo TM7", type="primary")
 
     if convert_clicked:
-        if client is None:
-            st.error("Geen API-sleutel beschikbaar. Vul er een in via de zijbalk.")
+        if client is None and not demo:
+            st.error("Geen API-sleutel beschikbaar. Vul er een in via de zijbalk, of zet de testmodus aan.")
         elif input_type == "📝 Tekst":
             if not recipe_text.strip():
                 st.warning("Plak eerst een recept om om te zetten.")
             else:
-                run_and_show(client, model, f"Convert this recipe:\n\n{recipe_text}", "ingetypt")
+                run_and_show(client, model, f"Convert this recipe:\n\n{recipe_text}", "ingetypt", demo=demo)
         elif input_type == "🔗 URL":
             if not url.strip():
                 st.warning("Vul eerst een URL in.")
             else:
-                _handle_url(client, model, url.strip())
+                _handle_url(client, model, url.strip(), demo=demo)
         else:  # foto
             if uploaded_file is None:
                 st.warning("Upload eerst een foto.")
@@ -479,7 +540,7 @@ def render_converter(client, model: str) -> None:
                      "source": {"type": "base64", "media_type": media_type, "data": image_data}},
                     {"type": "text", "text": "Convert the recipe shown in this image."},
                 ]
-                run_and_show(client, model, content, "foto-upload")
+                run_and_show(client, model, content, "foto-upload", demo=demo)
     elif st.session_state.get("last_result"):
         # Laatste resultaat opnieuw tonen na een rerun (bv. model gewisseld).
         st.subheader("Resultaat")
@@ -487,10 +548,10 @@ def render_converter(client, model: str) -> None:
         show_copy_box(st.session_state["last_result"], key="current")
 
     if st.session_state.get("last_result"):
-        render_save_section(client, model)
+        render_save_section(client, model, demo=demo)
 
 
-def _handle_url(client, model: str, url: str) -> None:
+def _handle_url(client, model: str, url: str, demo: bool = False) -> None:
     try:
         with st.spinner("Pagina ophalen..."):
             page_text = fetch_recipe_from_url(url)
@@ -511,7 +572,7 @@ def _handle_url(client, model: str, url: str) -> None:
     with st.expander("🔎 Opgehaalde tekst (controleren)"):
         st.text(page_text)
 
-    run_and_show(client, model, f"Convert this recipe from the page {url}:\n\n{page_text}", url)
+    run_and_show(client, model, f"Convert this recipe from the page {url}:\n\n{page_text}", url, demo=demo)
 
 
 # --------------------------------------------------------------------------- #
@@ -601,6 +662,13 @@ def main() -> None:
         model = MODELS[st.selectbox("Model", list(MODELS.keys()), index=0)]
 
         st.divider()
+        demo_mode = st.checkbox(
+            "🧪 Testmodus (nep-resultaat, geen API-sleutel nodig)",
+            help="Test de hele app-flow (tekst/URL/foto → resultaat → opslaan) zonder de "
+                 "Anthropic API aan te roepen. Handig als je nog geen API-sleutel hebt.",
+        )
+
+        st.divider()
         if key_source == "handmatig":
             st.caption("Geen sleutel gevonden in secrets of omgeving — vul lokaal in:")
             st.text_input("Anthropic API-sleutel", type="password",
@@ -608,6 +676,9 @@ def main() -> None:
             api_key, key_source = resolve_api_key()
         else:
             st.success(f"API-sleutel geladen uit: {key_source}")
+
+        if demo_mode:
+            st.warning("Testmodus actief — resultaten zijn nep-voorbeelden, er wordt geen Claude-API aangeroepen.")
 
         st.divider()
         st.caption(f"🗄️ Opslag: **{storage_label()}**")
@@ -621,7 +692,7 @@ def main() -> None:
             "Lever een recept aan via tekst, een URL of een foto. De app zet het om naar het "
             "**Cookidoo TM7-formaat** en je kunt het bewaren in je bibliotheek."
         )
-        render_converter(client, model)
+        render_converter(client, model, demo=demo_mode)
     with tab_lib:
         render_library()
 
